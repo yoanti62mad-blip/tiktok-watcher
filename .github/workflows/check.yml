@@ -31,6 +31,29 @@ jobs:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
         run: python bot.py
 
+      - name: Test Discord Webhook
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        run: |
+          python - <<'PY'
+          import os
+          import requests
+
+          webhook = os.environ.get("DISCORD_WEBHOOK")
+
+          if not webhook:
+              raise RuntimeError("DISCORD_WEBHOOK secret is missing")
+
+          response = requests.post(
+              webhook,
+              json={"content": "TikTok Watcher Discord test successful"},
+              timeout=20
+          )
+
+          print("Discord status:", response.status_code)
+          response.raise_for_status()
+          PY
+
       - name: Run Story Watcher
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
