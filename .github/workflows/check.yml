@@ -22,18 +22,25 @@ jobs:
           python-version: "3.11"
 
       - name: Install dependencies
-        run: pip install yt-dlp requests
+        run: |
+          pip install yt-dlp requests playwright
+          playwright install --with-deps chromium
 
-      - name: Run bot
+      - name: Run Video Watcher
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
         run: python bot.py
+
+      - name: Run Story Watcher
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        run: python story_watcher.py
 
       - name: Save detection history
         run: |
           git config user.name "TikTok Watcher"
           git config user.email "actions@github.com"
-          git add seen.json
+          git add seen.json stories_seen.json
           git diff --cached --quiet || (
             git commit -m "Update detection history"
             git push
