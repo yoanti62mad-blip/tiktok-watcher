@@ -1,5 +1,3 @@
-?:::
-```python
 import asyncio
 from playwright.async_api import async_playwright
 
@@ -50,4 +48,3 @@ async def main():
         await browser.close()
 
 asyncio.run(main())
-```
