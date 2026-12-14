@@ -8,7 +8,7 @@ WEBHOOK = os.environ["DISCORD_WEBHOOK"]
 ACCOUNTS = [
     "secretacct89.0",
     "madisonchorones",
-    "maddiespamz7235"
+    "maddiespamz7325"
 ]
 
 STATE_FILE = "seen.json"
