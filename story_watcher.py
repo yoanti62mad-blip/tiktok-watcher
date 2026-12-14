@@ -1,9 +1,7 @@
-import os
-import json
-import requests
-from playwright.sync_api import sync_playwright
-
-WEBHOOK = os.environ["DISCORD_WEBHOOK"]
+?:::
+```python
+import asyncio
+from playwright.async_api import async_playwright
 
 ACCOUNTS = [
     "secretacct89.0",
@@ -11,97 +9,45 @@ ACCOUNTS = [
     "maddiespamz7325"
 ]
 
-STATE_FILE = "stories_seen.json"
-
-
-def load_state():
-    try:
-        with open(STATE_FILE) as f:
-            return json.load(f)
-    except:
-        return {}
-
-
-def save_state(data):
-    with open(STATE_FILE, "w") as f:
-        json.dump(data, f, indent=2)
-
-
-def notify(username, message):
-    requests.post(
-        WEBHOOK,
-        json={
-            "embeds": [{
-                "title": "TikTok Story detected",
-                "description": message,
-                "url": f"https://www.tiktok.com/@{username}",
-                "color": 16711680
-            }]
-        },
-        timeout=20
-    ).raise_for_status()
-
-
-def main():
-    state = load_state()
-
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+async def main():
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True)
+        page = await browser.new_page()
 
         for username in ACCOUNTS:
-            page = browser.new_page()
+            print(f"\n========== @{username} ==========")
 
             try:
-                url = f"https://www.tiktok.com/@{username}"
-                page.goto(url, wait_until="domcontentloaded", timeout=60000)
-                page.wait_for_timeout(5000)
-
-                # Inspect publicly exposed Story indicators
-                indicators = page.locator(
-                    '[aria-label*="story" i], '
-                    '[title*="story" i], '
-                    'a[href*="/story/"]'
+                await page.goto(
+                    f"https://www.tiktok.com/@{username}",
+                    wait_until="domcontentloaded",
+                    timeout=60000
                 )
 
-                count = indicators.count()
+                await page.wait_for_timeout(8000)
 
-                print(f"@{username}: {count} possible indicators")
+                print("PAGE TITLE:", await page.title())
+                print("PAGE URL:", page.url)
 
-                current = []
+                text = await page.locator("body").inner_text()
+                print("PAGE TEXT:", text[:2500])
 
-                for i in range(count):
-                    element = indicators.nth(i)
+                links = await page.locator("a[href]").evaluate_all(
+                    "(els) => els.map(e => e.href)"
+                )
 
-                    current.append({
-                        "tag": element.evaluate("(el) => el.tagName"),
-                        "label": element.get_attribute("aria-label"),
-                        "title": element.get_attribute("title"),
-                        "href": element.get_attribute("href")
-                    })
+                print("VIDEO/STORY LINKS:")
+                for link in links:
+                    if "/video/" in link or "/story/" in link:
+                        print(link)
 
-                previous = state.get(username, [])
-
-                if current and current != previous:
-                    print(f"Possible new Story indicator: @{username}")
-
-                    if previous:
-                        notify(
-                            username,
-                            f"A possible new Story indicator appeared on @{username}."
-                        )
-
-                state[username] = current
+                html = await page.content()
+                print("STORY WORD IN HTML:", "story" in html.lower())
 
             except Exception as e:
-                print(f"Error checking @{username}: {e}")
+                print("ERROR:", str(e))
 
-            finally:
-                page.close()
+        await browser.close()
 
-        browser.close()
-
-    save_state(state)
-
-
-if __name__ == "__main__":
-    main()
+asyncio.run(main())
+```
