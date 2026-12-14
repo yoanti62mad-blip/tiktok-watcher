@@ -1,5 +1,10 @@
+import os
 import asyncio
+import requests
+from datetime import datetime, timezone
 from playwright.async_api import async_playwright
+
+WEBHOOK = os.environ.get("DISCORD_WEBHOOK")
 
 ACCOUNTS = [
     "secretacct89.0",
@@ -9,7 +14,39 @@ ACCOUNTS = [
 ]
 
 
-async def main():
+def send_discord_report(results):
+    if not WEBHOOK:
+        raise RuntimeError("DISCORD_WEBHOOK secret is missing")
+
+    description = "\n\n".join(results)
+
+    payload = {
+        "embeds": [{
+            "title": "TikTok Story Watcher Report",
+            "description": description[:4000],
+            "color": 16711680,
+            "footer": {
+                "text": "TikTok Watcher"
+            },
+            "timestamp": datetime.now(
+                timezone.utc
+            ).isoformat()
+        }]
+    }
+
+    response = requests.post(
+        WEBHOOK,
+        json=payload,
+        timeout=20
+    )
+
+    print("Discord status:", response.status_code)
+    response.raise_for_status()
+
+
+async def check_accounts():
+    results = []
+
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
 
@@ -18,22 +55,8 @@ async def main():
             locale="en-US"
         )
 
-        page.on(
-            "response",
-            lambda r: print(
-                f"HTTP {r.status}: {r.url[:150]}"
-            ) if "tiktok.com/api/" in r.url else None
-        )
-
-        page.on(
-            "requestfailed",
-            lambda r: print(
-                f"FAILED: {r.url[:150]} | {r.failure}"
-            ) if "tiktok.com" in r.url else None
-        )
-
         for username in ACCOUNTS:
-            print(f"\n========== @{username} ==========")
+            print(f"Checking @{username}")
 
             try:
                 response = await page.goto(
@@ -42,43 +65,65 @@ async def main():
                     timeout=60000
                 )
 
-                print(
-                    "HTTP STATUS:",
-                    response.status if response else "No response"
+                status = (
+                    response.status
+                    if response else "No response"
                 )
 
-                await page.wait_for_timeout(10000)
+                await page.wait_for_timeout(5000)
 
-                print("TITLE:", await page.title())
-                print("URL:", page.url)
-
+                title = await page.title()
                 text = await page.locator("body").inner_text()
 
-                print("PAGE TEXT:")
-                print(text[:2500])
+                if status == 403:
+                    result = (
+                        f"⚠️ **@{username}**\n"
+                        "TikTok returned HTTP 403. "
+                        "Profile could not be checked."
+                    )
 
-                links = await page.locator(
-                    "a[href]"
-                ).evaluate_all(
-                    "(els) => els.map(e => e.href)"
+                elif status != 200:
+                    result = (
+                        f"⚠️ **@{username}**\n"
+                        f"HTTP status: {status}"
+                    )
+
+                elif (
+                    "something went wrong" in text.lower()
+                    or "sorry about that" in text.lower()
+                ):
+                    result = (
+                        f"⚠️ **@{username}**\n"
+                        "TikTok displayed an error page."
+                    )
+
+                else:
+                    result = (
+                        f"✅ **@{username}**\n"
+                        "Profile page loaded successfully.\n"
+                        "Story availability was not confirmed."
+                    )
+
+                print(result)
+                results.append(result)
+
+            except Exception as error:
+                result = (
+                    f"❌ **@{username}**\n"
+                    f"Check failed: {str(error)[:300]}"
                 )
 
-                print("VIDEO/STORY LINKS:")
-
-                matches = [
-                    link for link in links
-                    if "/video/" in link or "/story/" in link
-                ]
-
-                print(
-                    "\n".join(matches)
-                    if matches else "None found"
-                )
-
-            except Exception as e:
-                print("ERROR:", repr(e))
+                print(result)
+                results.append(result)
 
         await browser.close()
+
+    return results
+
+
+async def main():
+    results = await check_accounts()
+    send_discord_report(results)
 
 
 if __name__ == "__main__":
